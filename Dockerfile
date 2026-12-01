@@ -1,48 +1,33 @@
-# Multi-stage build for alpha-toe teach site
-FROM node:20-slim AS node-base
+# The teach/ explainer, built then served by a small
+# Go static server in a distroless image. Build from the repo root:
+#   docker build -t alphatoezero .
 
-# Install Python and uv
-RUN apt-get update && apt-get install -y \
-    python3 \
-    python3-pip \
-    python3-venv \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+# 1. Notebooks → teach/pages/*.html (nbconvert + beautifulsoup4, from uv.lock).
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS pages
+WORKDIR /src
+COPY pyproject.toml uv.lock .python-version ./
+COPY teach/build_pages.py ./teach/
+COPY teach/notebooks/ ./teach/notebooks/
+RUN cd teach && uv run --frozen --no-dev python build_pages.py
 
-# Install uv
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
-ENV PATH="/root/.local/bin:$PATH"
-
-# Set working directory
-WORKDIR /app
-
-# Copy the entire project
-COPY . .
-
-# Build stage
-FROM node-base AS builder
-
-WORKDIR /app/teach
-
-# Install Node dependencies
-RUN npm install
-
-# Run build_pages.py to generate HTML from notebooks
-RUN uv run python build_pages.py
-
-# Build the site with Vite
+# 2. Vite build. npm run build also vendors ONNX Runtime Web and Three.js.
+FROM node:22-alpine AS web
+WORKDIR /src/teach
+COPY teach/package.json teach/package-lock.json ./
+RUN npm ci
+COPY teach/ ./
+COPY --from=pages /src/teach/pages ./pages
 RUN npm run build
 
-# Production stage
-FROM node-base AS production
+# 3. Go server with the site embedded.
+FROM golang:1.25-alpine AS server
+WORKDIR /src
+COPY server/go.mod server/main.go ./
+COPY --from=web /src/teach/dist ./dist
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /alphatoezero .
 
-WORKDIR /app/teach/dist
-
-# Copy built files from builder
-COPY --from=builder /app/teach/dist ./
-
-# Expose port 1122 for Cloudflare tunnel
-EXPOSE 1122
-
-# Serve the static files
-CMD ["uv", "run", "python", "-m", "http.server", "1122"]
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=server /alphatoezero /alphatoezero
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s CMD ["/alphatoezero", "-healthcheck"]
+ENTRYPOINT ["/alphatoezero"]

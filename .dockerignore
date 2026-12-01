@@ -1,51 +1,13 @@
-# Python
+.git/
+.github/
+.venv/
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-*.egg-info/
-dist/
-build/
-*.egg
-
-# Node
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.npm
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Git
-.git/
-.gitignore
-
-# Models and large files
-models/
-*.pth
-*.onnx
-
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb
-
-# Environment
-.env
-.env.local
-venv/
-env/
-
-# Build outputs (will be generated during build)
+teach/node_modules/
 teach/dist/
-teach/pages/*.html
+teach/pages/
+teach/public/vendor/
+models/
+models_4x4x4/
+.DS_Store
